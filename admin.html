@@ -298,6 +298,8 @@ body{font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFo
 .kpis .kpi:first-child .l,.kpis .kpi:first-child .v small{color:var(--ink3)}
 
 .nm2 .nx{display:block;font-size:12.5px;color:var(--bad);font-weight:600;margin-top:2px}
+.bd.nxb{background:#F4F0F8;color:#4A2370}
+.rfil.nxf{margin-top:6px}.rfil.nxf>span{font-size:13.5px;color:var(--ink3);margin-right:6px;align-self:center}
 </style>
 </head>
 <body>
@@ -336,6 +338,7 @@ body{font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFo
       <div class="bar"><input id="q" placeholder="이름·부서·팀·이메일로 찾기" aria-label="찾기">
         <select id="fs" aria-label="상태로 거르기"><option value="">모든 상태</option>
           <optgroup label="팀장 소개"><option value="leader|작성 완료">팀장 소개 · 작성 완료</option><option value="leader|완료 후 수정 중">팀장 소개 · 완료 후 수정 중</option><option value="leader|작성 중">팀장 소개 · 작성 중</option><option value="leader|작성 전">팀장 소개 · 작성 전</option></optgroup>
+          <optgroup label="다음에 정할 것"><option value="next|left">정할 것이 남은 팀</option><option value="next|over">다음 회의 날짜가 지난 팀</option></optgroup>
           <optgroup label="우리 팀 규칙"><option value="team|작성 완료">팀 규칙 · 작성 완료</option><option value="team|완료 후 수정 중">팀 규칙 · 완료 후 수정 중</option><option value="team|작성 중">팀 규칙 · 작성 중</option><option value="team|작성 전">팀 규칙 · 작성 전</option></optgroup>
         </select>
         <select id="fdiv" aria-label="본부로 거르기" hidden><option value="">모든 본부</option></select>
@@ -500,11 +503,23 @@ function render(){
   $("#sum").textContent = (MEMBERS.length ? `등록 ${MEMBERS.length}명 · ` : "") + (rows.length ? `접속 ${rows.length}명 · 나는 이렇게 일해요 완료 ${d("leader")}명 (작성 중 ${n("leader") - d("leader")}명) · 우리는 이렇게 일해요 완료 ${d("team")}팀` : "아직 접속한 팀장님이 없습니다");
   renderList(); renderInsights(); renderRemind(); renderBest(); if(!MAIL.cfg && !MAIL.err) loadMail();
 }
+/* 다음에 정할 것 : 남은 개수 · 다음 회의 날짜 (날짜 지남 여부) */
+const nDate = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(v)); return m ? `${+m[1]}. ${+m[2]}. ${+m[3]}.` : str(v); };
+function nextOf(r){
+  const T = subPart(r,"team"); if(!T || !Array.isArray(T._next) || !T._next.length) return null;
+  const raw = str(T.next && T.next.date).trim(), at = subAt(r,"team"); let d = null;
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(raw);
+  if(m) d = new Date(+m[1], +m[2]-1, +m[3]);
+  else if((m = /(\d{1,2})\s*[월\/.\-]\s*(\d{1,2})/.exec(raw))){ const base = at ? new Date(at) : new Date(); d = new Date(base.getFullYear(), +m[1]-1, +m[2]); if(d.getTime() < base.getTime() - 864e5) d.setFullYear(d.getFullYear()+1); }
+  const t0 = new Date(); t0.setHours(0,0,0,0);
+  return {n:T._next.length, items:T._next, raw, d, over: !!(d && d.getTime() < t0.getTime()), owner: str(T.next && T.next.owner).trim()};
+}
 function psCell(r, p){
   const [st, sc] = pstatus(r,p), at = subAt(r,p);
   let extra = "";
   if(p==="leader"){ const dd = docPart(r,"leader"); if(dd && !emptyPart("leader", dd)){ const b = balance(dd); extra = `<span class="bd ${b.ok?"ok":"low"}" title="부탁 ${b.asks}개 · 약속 ${b.prom}개">${b.ok?"약속 균형 좋음":"약속 부족"} · 부탁 ${b.asks}개 · 약속 ${b.prom}개</span>`; } }
-  else { const tn = teamName(r); if(tn) extra = `<span class="tn">${esc(tn)}</span>`; }
+  else { const tn = teamName(r); if(tn) extra = `<span class="tn">${esc(tn)}</span>`;
+    const nx = nextOf(r); if(nx) extra += `<span class="bd ${nx.over?"low":"nxb"}" title="${esc(nx.items.join(" / "))}">정할 것 ${nx.n}개 남음${nx.raw ? ` · 다음 회의 ${esc(nDate(nx.raw))}` : ""}${nx.over ? " · 날짜 지남" : ""}</span>`; }
   return `<div class="ps"><span class="st ${sc}">${st}</span>${extra}${at?`<span class="t">완료 ${fmt(at)}</span>`:""}</div>`;
 }
 function detailHtml(r){
@@ -529,7 +544,7 @@ function renderList(){
   const q = $("#q").value.trim().toLowerCase(), fs = $("#fs").value, [fp, fst] = fs.split("|");
   const dsel = $("#fdiv"), dv = DIVS(); if(dsel){ const cur = dsel.value; dsel.hidden = !dv.length; dsel.innerHTML = `<option value="">모든 본부</option>` + dv.map(d=>`<option ${cur===d?"selected":""}>${esc(d)}</option>`).join(""); }
   const fd = dsel ? dsel.value : "";
-  const list = rows.filter(r => (!q || [r.name,r.title,r.dept,r.email,teamName(r),divOf(r)].join(" ").toLowerCase().includes(q)) && (!fs || pstatus(r,fp)[0]===fst) && (!fd || divOf(r)===fd));
+  const list = rows.filter(r => (!q || [r.name,r.title,r.dept,r.email,teamName(r),divOf(r)].join(" ").toLowerCase().includes(q)) && (!fs || (fp==="next" ? (n => !!n && (fst==="left" || n.over))(nextOf(r)) : pstatus(r,fp)[0]===fst)) && (!fd || divOf(r)===fd));
   $("#cnt").textContent = (q||fs||fd) ? `${list.length}명` : "";
   if(!rows.length){
     $("#list").innerHTML = `<div class="empty"><b>아직 가입한 팀장님이 없습니다</b>위의 링크를 팀장님들께 보내주세요.<br><br>
@@ -738,6 +753,7 @@ function remindInfo(r){
   return {...base, key:"wait", label:"대기", sort:4};
 }
 let RF = "over", RSEP = "; ", RX = new Set(), RQ = "";
+let NXF = "";   // 리마인드 · 다음에 정할 것 거르기 ("" | left | over)
 const RLABEL = [["over","점검일 지남"],["soon","30일 이내"],["done","점검 완료"],["wait","대기"],["none","팀 규칙 미완료"],["all","전체"]];
 const TPL_DEF = {
   t1: "[함께 일하는 법] {팀} 팀 규칙 점검 안내\n\n{이름} 팀장님, 안녕하세요.\n목표설정 워크샵에서 팀이 함께 정한 규칙을 점검할 때가 되었습니다.\n\n팀원들에게 셀프 점검을 요청해 주세요.\n1. 아래 ‘우리 팀 전용 링크’를 팀 메신저방에 다시 올려 주세요. (로그인 필요 없습니다)\n2. 팀원 각자 링크 아래쪽 [셀프 점검하기]에서 규칙마다 잘 지키고 있는지 고릅니다. 이름은 남지 않습니다.\n3. 3명 이상 참여하면 결과가 보입니다. 결과를 보고 다음 팀 회의에서 바꿀 규칙을 이야기해 주세요.\n\n우리 팀 전용 링크: {팀링크}\n\n조직문화팀 드림",
@@ -755,6 +771,8 @@ function teamMsg(r){
   const rn = (T.rnr||[]).filter(x=>str(x.task).trim());
   if(rn.length){ const miss = rn.filter(x=>!str(x.sub).trim()).map(x=>x.task); lines.push(`■ R&R\n  - 반복 업무 ${rn.length}개 중 ${rn.length - miss.length}개에 대체자 지정${miss.length ? ` (대체자 미정: ${miss.join(", ")})` : ""}`); }
   if(str(T.extra).trim()) lines.push(`■ 우리 팀 한 줄\n  - ${T.extra}`);
+  if(Array.isArray(T._next) && T._next.length){ const nd = str(T.next && T.next.date).trim(), no = str(T.next && T.next.owner).trim();
+    lines.push(`■ 다음에 정하기로 한 것 (${T._next.length}개)${nd || no ? ` · 다음 회의 ${nDate(nd)||"-"} · 챙길 사람 ${no||"-"}` : ""}\n  - ${T._next.join("\n  - ")}`); }
   const link = teamLink(r);
   return `[함께 일하는 법] ${tn} 팀 규칙 점검 안내\n\n${lead ? lead + "님" : "팀장님"}, 안녕하세요.\n${ri.at ? ymd(new Date(ri.at)) + "에 " : ""}${tn}${bat(tn)>0 ? "이" : "가"} 함께 정한 규칙을 다시 보내드립니다.\n\n${lines.join("\n\n")}\n\n아래 링크를 팀 메신저방에 올려 팀원 각자 셀프 점검(익명)에 참여하도록 안내해 주세요. 3명 이상 참여하면 결과가 보이고, 잘 지켜지지 않는 규칙은 팀 회의에서 이야기해 보고 필요하면 수정해 주세요.\n\n${link ? `우리 팀 전용 링크 (로그인 없이 보기 · 셀프 점검)\n${link}` : `규칙 다시 보기 · 고치기\n${leaderUrl()}`}\n\n조직문화팀 드림`;
 }
@@ -780,13 +798,14 @@ function renderRemind(){
   const picked = list.filter(x=>!RX.has(x.r.owner)), emails = picked.map(x=>x.r.email).filter(Boolean), sendable = picked.filter(x=>x.r.email && x.i.T && x.r.view_token).length;
   let h = `<p class="inote">점검은 <b>반복</b>됩니다. 점검일 = 처음 작성 완료일 + 팀이 고른 주기 × 회차 (3개월이면 1년에 4번). 회차마다 팀원 각자 ‘우리 팀 전용 링크’에서 익명으로 남기고, 3명 이상 응답하면 그 회차 점검 완료입니다. 안내 메일은 점검일 당일, 재안내는 1주 뒤 응답이 3명 미만일 때 갑니다.</p>
     <div class="rfil" role="group" aria-label="상태로 거르기">${RLABEL.map(([k,l])=>`<button data-rf="${k}" class="${RF===k?"on":""}">${l}<b>${cnt(k)}</b></button>`).join("")}</div>
+    <div class="rfil nxf" role="group" aria-label="다음에 정할 것으로 거르기"><span>다음에 정할 것</span>${[["","상관없이"],["left","남은 팀"],["over","회의 날짜 지난 팀"]].map(([k,l])=>`<button data-nxf="${k}" class="${NXF===k?"on":""}">${l}${k?`<b>${rows.filter(r=>{ const n = nextOf(r); return n && (k==="left" || n.over); }).length}</b>`:""}</button>`).join("")}</div>
     <div class="rbar"><input type="search" class="rsearch" id="rq" value="${esc(RQ)}" placeholder="팀·팀장·본부로 찾기" aria-label="팀·팀장·본부로 찾기"><span><b>${picked.length}</b> / ${list.length}팀 선택</span>
       <select id="rsep" aria-label="이메일 구분 기호"><option value="; " ${RSEP==="; "?"selected":""}>세미콜론(;)으로 구분</option><option value=", " ${RSEP===", "?"selected":""}>쉼표(,)로 구분</option><option value="\n" ${RSEP==="\n"?"selected":""}>줄바꿈으로 구분</option></select>
       <button class="ibtn dark" data-remails ${emails.length?"":"disabled"}>선택한 팀장님 이메일 복사 (${emails.length})</button></div>`;
   h += list.length ? `<div class="ibox" style="overflow-x:auto;padding:6px 14px"><table class="cmp rtbl"><thead><tr><th style="width:34px"><input type="checkbox" data-rall ${list.length && !picked.length ? "" : (picked.length===list.length ? "checked" : "")} aria-label="모두 선택"></th><th>팀 · 팀장</th><th>작성 완료</th><th>주기</th><th>점검일</th><th>상태</th><th>셀프 점검 (이번 회차 · 지난 회차)</th><th>관리</th></tr></thead><tbody>
     ${list.map(({r,i})=>{ const T = i.T, tn = (T && T.info && str(T.info.name).trim()) || "-", lc = i.lc;
       const cc = lc ? (()=>{ const t = ckAgg(i.rc).tot, n = t.good+t.some+t.bad+t.change; return n ? `잘 지킴 ${pct(t.good,n)}% · 안 됨·바꾸고 싶음 ${pct(t.bad+t.change,n)}%` : ""; })() : "";
-      const nx = T && Array.isArray(T._next) && T._next.length ? `다음에 정할 것 ${T._next.length}개${T.next && str(T.next.date).trim() ? " · " + str(T.next.date).trim() : ""}` : "";
+      const nx = T && Array.isArray(T._next) && T._next.length ? `다음에 정할 것 ${T._next.length}개${T.next && str(T.next.date).trim() ? " · 다음 회의 " + nDate(str(T.next.date).trim()) : ""}` : "";
       return `<tr class="${RX.has(r.owner)?"off":""}"><td><input type="checkbox" data-rsel="${r.owner}" ${RX.has(r.owner)?"":"checked"} aria-label="${esc(tn)} 선택"></td><td class="w"><div class="nm2"><b>${esc(tn)}</b><span>${esc([r.name, r.title].filter(Boolean).join(" ") || r.email)}</span>${nx ? `<span class="nx">${esc(nx)}</span>` : ""}</div></td>
         <td>${i.at ? ymd(new Date(i.at)) : "-"}</td><td>${i.months ? i.months + "개월" : "-"}</td><td>${!i.C ? "-" : i.k ? `<b>${i.k}회차</b> ${ymd(i.C.cur)}${i.next ? `<span class="sent">다음 ${ymd(i.next)}</span>` : ""}` : `첫 점검 ${ymd(i.next)}`}</td>
         <td><span class="rb ${i.key}">${esc(i.label)}</span>${lastSent(r.email) ? `<span class="sent">메일 ${mdt(lastSent(r.email)).split(" ")[0]} 보냄</span>` : ""}</td>
@@ -800,7 +819,8 @@ function renderRemind(){
     <p class="inote" style="margin-top:12px">첫 줄이 메일 제목이 됩니다. 메일은 조직문화팀 Gmail에서 한 사람씩 따로 보내져서 받는 사람끼리 주소가 보이지 않습니다. 메일 발송을 설치하기 전에는 [이메일 복사] → 사내 메일(숨은 참조) → 문안 붙여넣기로 보내면 됩니다.</p>`;
   $("#remind").innerHTML = mailBox() + preBox() + h;
 }
-function remMatch(x){ const q = RQ.trim().toLowerCase(); if(!q) return true; const T = x.i.T, tn = (T && T.info && str(T.info.name)) || "";
+function remMatch(x){ if(NXF){ const n = nextOf(x.r); if(!n || (NXF==="over" && !n.over)) return false; }
+  const q = RQ.trim().toLowerCase(); if(!q) return true; const T = x.i.T, tn = (T && T.info && str(T.info.name)) || "";
   return [tn, x.r.name, x.r.dept, x.r.email, divOf(x.r)].some(v=>str(v).toLowerCase().includes(q)); }
 const remPicked = () => rows.map(r=>({r, i:remindInfo(r)})).filter(x=>(RF==="all" || x.i.key===RF) && remMatch(x) && !RX.has(x.r.owner)).map(x=>x.r);
 document.addEventListener("change", e=>{ const t = e.target;
@@ -812,6 +832,7 @@ document.addEventListener("input", e=>{ const k = e.target.dataset && e.target.d
   if(e.target.id==="rq"){ RQ = e.target.value; const pos = e.target.selectionStart; renderRemind(); const q = $("#rq"); if(q){ q.focus(); try { q.setSelectionRange(pos, pos); } catch(x){} } } });
 document.addEventListener("click", async e=>{
   const c = sel => e.target.closest(sel), byId = id => rows.find(x=>x.owner===id);
+  const nf = c("[data-nxf]"); if(nf){ NXF = nf.dataset.nxf; if(NXF) RF = "all"; RX = new Set(); renderRemind(); return; }
   const rf = c("[data-rf]"); if(rf){ RF = rf.dataset.rf; RX = new Set(); renderRemind(); return; }
   if(c("[data-remails]")){ const em = remPicked().map(r=>r.email).filter(Boolean); copy(em.join(RSEP)); toast(`이메일 ${em.length}개를 복사했습니다`); return; }
   const tc = c("[data-tplcopy]"); if(tc){ copy($("#tpl-" + tc.dataset.tplcopy).value); toast("문안을 복사했습니다"); return; }
@@ -1344,7 +1365,7 @@ function xlsxAll(){
   add([["구분","항목","질문","답","고른 수","비율(%)"], ...stat], "통계");
   add(csv(), "사람별");
   const nxRows = []; rows.forEach(r=>{ const T = subPart(r,"team"); if(!T || !Array.isArray(T._next)) return;
-    T._next.forEach(x=>nxRows.push([str(T.info && T.info.name) || r.dept, r.name, str(x), str(T.next && T.next.date), str(T.next && T.next.owner)])); });
+    T._next.forEach(x=>nxRows.push([str(T.info && T.info.name) || r.dept, r.name, str(x), nDate(str(T.next && T.next.date)), str(T.next && T.next.owner)])); });
   if(nxRows.length) add([["팀","팀장","다음에 정할 것","다음 회의","챙길 사람"], ...nxRows], "다음에 정할 것");
   add(long.map(r=>r.map(x=>x==="팀장 소개" ? "나는 이렇게 일해요" : x==="우리 팀 규칙" ? "우리는 이렇게 일해요" : x)), "응답별");
   // 우수 사례 후보 · 셀프 점검 (회차별 · 규칙별)
