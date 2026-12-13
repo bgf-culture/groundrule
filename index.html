@@ -1355,11 +1355,21 @@ async function http(path, opt){
   return j;
 }
 const authPost = (path, body) => http("/auth/v1/" + path, {method:"POST", headers:{"apikey":CFG.supabaseKey, "Content-Type":"application/json"}, body:JSON.stringify(body)});
+// 같은 장소에서 여럿이 동시에 로그인하면 잠시 막힐 수 있어(429) 몇 초 간격으로 자동 재시도
+async function authRetry(path, body, onWait){
+  for(let i = 0; ; i++){
+    try { return await authPost(path, body); }
+    catch(e){ if(e.status!==429 || i >= 7) throw e; if(onWait) onWait(i); await new Promise(r=>setTimeout(r, 4000 + i*2000 + Math.random()*2000)); }
+  }
+}
 async function token(force){
   if(!sess) throw new Error("auth");
   if(force || Date.now() > sess.exp){
     try { setSess(await authPost("token?grant_type=refresh_token", {refresh_token: sess.refresh})); }
-    catch(e){ if(e.status===0) throw e; signOut("로그인이 만료되었습니다. 다시 로그인해 주세요."); throw new Error("auth"); }
+    catch(e){
+      // 요청이 몰려 잠시 막힌 경우(429)나 서버 일시 오류는 로그아웃하지 않고 잠시 뒤 다시 시도
+      if(e.status===0 || e.status===429 || e.status>=500) throw Object.assign(new Error("network"), {status:0});
+      signOut("로그인이 만료되었습니다. 다시 로그인해 주세요."); throw new Error("auth"); }
   }
   return sess.access;
 }
@@ -1412,11 +1422,18 @@ function teamPart(){
     extra:str(T.extra), next:{date:str(T.next.date), owner:str(T.next.owner)}, gchk:!!T.gchk, review:str(T.review)||"3", _rows:rows, _next:nextItems()};
 }
 const partOf = p => p==="leader" ? leaderPart() : teamPart();
-const partSig = p => hash(canon(partOf(p)));
+// 완료본과 비교할 때는 직접 쓴 내용만 봅니다 (_rows·_next 같은 자동 정리 칸은 단계 이름이 바뀌면 달라지므로 제외)
+const userOnly = x => { const o = {}; Object.keys(x||{}).forEach(k=>{ if(k[0] !== "_") o[k] = x[k]; }); return o; };
+const partSig = p => hash(canon(userOnly(partOf(p))));
+// 저장된 완료본을 지금 버전 형식으로 맞춘 뒤 비교값 계산 (예전 버전에서 완료한 내용도 '수정 중'으로 잘못 보지 않게)
+function subSig(p, data){ const keep = S; try { S = fromData({[p]: data}); return partSig(p); } catch(e){ return hash(canon(userOnly(data))); } finally { S = keep; } }
 // 팀 규칙 부가 정보: 미리 쓴 내용 확인(team_ok) · 비우기 전 보관본(team_prev) · 비운 뒤 다시 완료 전(team_reset) · 함께 보기(team_live)
-let TOK = false, TPREV = null, TRESET = false, TLIVE = null;
+// TOK : 미리 쓴 내용 확인에 답한 날짜(YYYY-MM-DD). 하루에 한 번만 묻고, 다른 날(워크샵 당일) 들어오면 다시 묻습니다
+let TOK = "", TPREV = null, TRESET = false, TLIVE = null;
+const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const tokToday = () => TOK === dayKey();
 const payload = () => Object.assign({app:"groundrule", v:4, leader:leaderPart(), team:teamPart()},
-  TOK ? {team_ok:true} : {}, TPREV ? {team_prev:TPREV} : {}, TRESET ? {team_reset:true} : {}, TLIVE ? {team_live:TLIVE} : {});
+  TOK ? {team_ok:TOK} : {}, TPREV ? {team_prev:TPREV} : {}, TRESET ? {team_reset:true} : {}, TLIVE ? {team_live:TLIVE} : {});
 const fullSig = () => hash(JSON.stringify(payload()));
 function fromData(d){
   const s = blank(); if(!d || typeof d!=="object") return s;
@@ -1470,6 +1487,7 @@ function persist(){
   uiSave(); drawSubBox();
   clearTimeout(saveT); saveT = setTimeout(saveServer, 1200);
 }
+let saveFail = 0;   // 연속 저장 실패 횟수 (실패하면 점점 간격을 늘려 자동 재시도)
 async function saveServer(){
   if(!sess || PREVIEW_PART || LINK_TOKEN) return;   // 팀 링크 · 미리보기 화면의 내용은 절대 내 계정에 저장하지 않음
   if(saving){ savePending = true; return; }
@@ -1477,12 +1495,12 @@ async function saveServer(){
   saving = true; setSaved("", "저장 중…");
   try { await rpc("gr_save", {p_data: payload()}); lastSavedSig = s0;
     // 작성 완료한 부분을 고쳤으면 완료본에도 바로 반영 (‘반영하기’ 버튼 없이)
-    for(const p of ["leader","team"]){ if(p==="team" && TRESET) continue; if(SUB[p] && partState(p)==="dirty" && !(p==="leader" && leaderMissing().length)){ const pay = payload(), sg = hash(canon(pay[p]));
+    for(const p of ["leader","team"]){ if(p==="team" && TRESET) continue; if(SUB[p] && partState(p)==="dirty" && !(p==="leader" && leaderMissing().length)){ const pay = payload(), sg = hash(canon(userOnly(pay[p])));
       const r = await rpc("gr_submit_mine", {p_data: pay, p_part: p}); SUB[p] = {at:r.submitted_at, sig:sg}; } }
-    drawSubBox(); setSaved("", `저장됨 ${hhmm(new Date())}`); }
-  catch(e){ if(e.message!=="auth") setSaved("bad", e.message==="network" ? "저장 실패 · 인터넷 연결 확인" : "저장 실패 · 담당자에게 알려주세요"); }
+    drawSubBox(); setSaved("", `저장됨 ${hhmm(new Date())}`); saveFail = 0; }
+  catch(e){ if(e.message!=="auth"){ saveFail++; setSaved("bad", e.message==="network" ? "연결이 불안정합니다 · 자동으로 다시 저장합니다" : "저장 실패 · 담당자에게 알려주세요"); } }
   saving = false;
-  if(savePending || (sess && fullSig() !== lastSavedSig)){ savePending = false; clearTimeout(saveT); saveT = setTimeout(saveServer, 1500); }
+  if(savePending || (sess && fullSig() !== lastSavedSig)){ savePending = false; clearTimeout(saveT); saveT = setTimeout(saveServer, saveFail ? Math.min(30000, 2500 * 2 ** Math.min(saveFail, 4)) : 1500); }
 }
 window.addEventListener("beforeunload", e=>{ if(sess && !PREVIEW_PART && !LINK_TOKEN && fullSig() !== lastSavedSig){ saveServer(); e.preventDefault(); e.returnValue = ""; } });
 
@@ -1533,9 +1551,9 @@ async function complete(){
       <div class="rb"><button class="nbtn primary" data-nxok>이대로 작성 완료</button><button class="nbtn ghost" data-ovlclose>더 논의하기</button></div></div>`, "작성 완료 확인"); return; }
   NEXT_OK = false;
   const p = S.flow; busy = true; lastErr = ""; drawSubBox(); clearTimeout(saveT);
-  if(p==="team"){ TRESET = false; TOK = true; if(TLIVE) TLIVE = Object.assign({}, TLIVE, {on:false}); }
+  if(p==="team"){ TRESET = false; TOK = dayKey(); if(TLIVE) TLIVE = Object.assign({}, TLIVE, {on:false}); }
   const pay = payload(), s0 = hash(JSON.stringify(pay));
-  try { const r = await rpc("gr_submit_mine", {p_data: pay, p_part: p}); SUB[p] = {at:r.submitted_at, sig:hash(canon(pay[p]))}; lastSavedSig = s0; setSaved("", `저장됨 ${hhmm(new Date())}`); }
+  try { const r = await rpc("gr_submit_mine", {p_data: pay, p_part: p}); SUB[p] = {at:r.submitted_at, sig:hash(canon(userOnly(pay[p])))}; lastSavedSig = s0; setSaved("", `저장됨 ${hhmm(new Date())}`); }
   catch(e){ if(e.message!=="auth") lastErr = errText(e.message); }
   busy = false; if(sess){ const y = window.scrollY; render(); window.scrollTo({top:y}); }
   if(p==="team" && !lastErr && SUB.team) showPledge();
@@ -1557,7 +1575,7 @@ function startFlow(k){
   navAuto = false; S.flow = k; const n = FLOWS[k].steps.length, st = partState(k);
   S.step = 0;   // 항상 안내 페이지부터 (이어서 쓰기 · 결과 보기 · 수정하기는 안내 페이지 버튼으로)
   save(); render(); window.scrollTo({top:0});
-  if(k==="team" && !TOK && !partEmpty("team")) teamCheck(()=>{});   // 2단계를 미리 써 둔 경우: 들어오자마자 확인
+  if(k==="team" && !tokToday() && !partEmpty("team")) teamCheck(()=>{});   // 2단계를 미리 써 둔 경우: 들어오자마자 확인
 }
 
 /* ----- 인쇄 ----- */
@@ -2202,7 +2220,7 @@ document.addEventListener("click", e=>{
   if(c("[data-brief]")){ openOverlay(`<div class="doc">${leaderDoc()}</div>`); return; }
   if(c("[data-ovlclose]") || (e.target.id==="ovl")){ closeOverlay(); return; }
   if(c("[data-nxok]")){ NEXT_OK = true; closeOverlay(); complete(); return; }
-  if(c("[data-tok]")){ TOK = true; save(); closeOverlay(); const f = PEND; PEND = null; if(f) f(); return; }
+  if(c("[data-tok]")){ TOK = dayKey(); save(); closeOverlay(); const f = PEND; PEND = null; if(f) f(); return; }
   if(c("[data-treset1]")){ openOverlay(`<div class="tpop"><h3>팀 규칙을 비울까요?</h3><p>지금 적힌 팀 규칙이 모두 비워집니다.</p><p><b>팀 이름은 그대로</b> 두고, 정한 날은 <b>오늘</b>로 바뀝니다.</p>
       ${SUB.team ? `<p class="fnote">이미 작성 완료한 규칙은 오늘 다시 [작성 완료]를 누를 때까지 팀 링크에 그대로 보입니다.</p>` : ""}
       <div class="rb"><button class="nbtn primary" data-treset2>비우고 처음부터 쓰기</button><button class="nbtn ghost" data-ovlclose>취소</button></div></div>`, "팀 규칙 비우기"); return; }
@@ -2354,8 +2372,8 @@ try { if(localStorage.getItem("gr_big")) setTimeout(()=>setBig(true), 0); } catc
 /* 2단계를 미리 써 둔 경우: 워크샵에서 시작할 때 한 번 확인 */
 let PEND = null;
 function teamCheck(f){
-  if(S.flow!=="team" || PREVIEW_PART || LINK_TOKEN || TOK){ f(); return; }
-  if(partEmpty("team")){ TOK = true; save(); f(); return; }   // 비어 있으면 워크샵에서 처음 쓰는 것
+  if(S.flow!=="team" || PREVIEW_PART || LINK_TOKEN || tokToday()){ f(); return; }
+  if(partEmpty("team")){ f(); return; }   // 비어 있으면 물을 것이 없음 (다른 날 미리 써 두면 그날 다시 물음)
   PEND = f;
   openOverlay(`<div class="tpop"><h3>미리 작성해 주신 내용이 있습니다</h3>
     <p>미리 작성해 주신 내용은 <b>팀원들과 함께 논의한 내용</b>인가요?</p>
@@ -2366,7 +2384,7 @@ function teamReset(){
   TPREV = {at:new Date().toISOString(), data:teamPart()};   // 비우기 전 내용 보관 (관리자가 되살릴 수 있음)
   const nm = S.team.info.name, keep = {view:S.team.view, sound:S.team.sound};
   S.team = Object.assign(blankTeam(), keep); S.team.info.name = nm; S.team.info.date = today(); S.team.ws = 0;
-  TRESET = !!SUB.team; TOK = true; delete stepMem.team; PEND = null;
+  TRESET = !!SUB.team; TOK = dayKey(); delete stepMem.team; PEND = null;
   closeOverlay(); go(TEAM_STEPS.findIndex(x=>x.type==="brief") > 0 ? 1 : 1);
 }
 /* 팀원과 함께 보기: 같은 팀 링크로 작성 중인 화면을 읽기 전용으로 */
@@ -2530,9 +2548,13 @@ function renderLive(m){
   pg.querySelectorAll("input, textarea, select, button, a").forEach(x=>{ x.tabIndex = -1; if("readOnly" in x) x.readOnly = true; });
   pg.querySelectorAll("textarea").forEach(grow);
 }
+let LIVE_NOSINCE = false;   // live2.sql 적용 전이면 예전 방식(매번 전체 받기)으로
 async function livePoll(){
-  let r = null; try { r = await rpcAnon("gr_live_view", {p_token: LINK_TOKEN}); } catch(e){ return; }
+  let r = null;
+  try { r = await rpcAnon("gr_live_view", LIVE_NOSINCE || !LIVE || !LIVE.v ? {p_token: LINK_TOKEN} : {p_token: LINK_TOKEN, p_since: LIVE.v}); }
+  catch(e){ if(!LIVE_NOSINCE && /function|p_since|PGRST/i.test(String(e.message) + JSON.stringify(e.body||""))) LIVE_NOSINCE = true; return; }
   if(!r || !r.on){ clearInterval(LIVE_T); LIVE = null; location.reload(); return; }
+  if(r.same) return;   // 바뀐 것 없음 → 다시 그리지 않음
   const moved = LSTEP !== null && +r.step !== LSTEP; LSTEP = +r.step;
   LIVE = r; const y = window.scrollY; S.team = Object.assign(fromData({team: r.team}).team, {view:"doc"}); S.flow = "team"; render();
   window.scrollTo({top: moved && LVIEW==="now" ? 0 : y});
@@ -2684,6 +2706,7 @@ $("#authForm").addEventListener("submit", async ev=>{
     if(pw !== $("#aPw2").value) return msg("두 비밀번호가 다릅니다.");
   } else if(!pw) return msg("비밀번호를 입력해 주세요.");
   const b = $("#authBtn"); b.disabled = true; const label = b.textContent; b.textContent = "잠시만요…";
+  const waitMsg = () => { b.textContent = "접속이 몰려 자동으로 다시 시도하는 중…"; showAuth("같은 시간에 접속하는 분이 많아 잠시 기다리는 중입니다. 창을 닫지 마세요.", "ok"); };
   try {
     if(amode==="setpw"){
       const r = await rpcAnon("gr_set_password", {p_email: email, p_phone4: ph, p_password: pw}) || {};
@@ -2692,8 +2715,8 @@ $("#authForm").addEventListener("submit", async ev=>{
         const j = await authPost("signup", {email, password: pw});
         if(!j || !j.access_token){ b.disabled = false; b.textContent = label; return msg("비밀번호는 설정했지만 바로 로그인할 수 없습니다. 담당자에게 알려주세요. (설정: Supabase의 'Confirm email' 끄기)"); }
         setSess(j);
-      } else setSess(await authPost("token?grant_type=password", {email, password: pw}));
-    } else setSess(await authPost("token?grant_type=password", {email, password: pw}));
+      } else setSess(await authRetry("token?grant_type=password", {email, password: pw}, waitMsg));
+    } else setSess(await authRetry("token?grant_type=password", {email, password: pw}, waitMsg));
     $("#aPw").value = ""; $("#aPw2").value = ""; $("#aPh").value = "";
     await enterApp();
   } catch(e){
@@ -2703,6 +2726,7 @@ $("#authForm").addEventListener("submit", async ev=>{
       : /weak|password/i.test(c) && amode==="setpw" ? "비밀번호가 너무 단순합니다. 다른 비밀번호를 입력해 주세요."
       : /invalid|credentials|grant/i.test(c) ? "이메일 또는 비밀번호가 일치하지 않습니다.\n처음 접속하는 경우 비밀번호를 먼저 설정해 주세요." 
       : /not.?confirmed/i.test(c) ? "이메일 인증이 필요한 상태입니다. 담당자에게 알려주세요. (설정: 'Confirm email' 끄기)"
+      : e.status===429 ? "지금 접속하는 분이 많습니다. 1~2분 뒤 다시 로그인해 주세요."
       : `잠시 후 다시 시도해 주세요. (오류: ${e.message})`);
     if(amode==="login" && /invalid|credentials|grant/i.test(c)){ const m = $("#authMsg"); m.style.whiteSpace = "pre-line";
       const g = document.createElement("button"); g.type = "button"; g.className = "authgo"; g.textContent = "비밀번호 설정하기";
@@ -2728,7 +2752,7 @@ async function enterApp(){
     const r = await rpc("gr_mine", {}) || {};
     try { GUIDES = (await rpc("gr_guides", {})) || {}; } catch(e){ GUIDES = {}; }
     S = fromData(r.data); applyUI(); CARRY = r.carry || null;
-    { const d = r.data || {}; TOK = !!d.team_ok; TPREV = d.team_prev || null; TRESET = !!d.team_reset; TLIVE = d.team_live && typeof d.team_live==="object" ? d.team_live : null; }
+    { const d = r.data || {}; TOK = typeof d.team_ok==="string" ? d.team_ok : ""; TPREV = d.team_prev || null; TRESET = !!d.team_reset; TLIVE = d.team_live && typeof d.team_live==="object" ? d.team_live : null; }
     try { const me = await rpc("gr_my_member", {}) || {};
       if(CARRY && me.team && !(r.submitted && r.submitted.leader)) S.leader.info.dept = me.team;   // 새 해: 바뀐 팀으로
       if(me.name && !S.leader.info.name.trim()) S.leader.info.name = me.name;
@@ -2736,7 +2760,7 @@ async function enterApp(){
       if(me.team && !S.team.info.name.trim()) S.team.info.name = me.team; } catch(e){}
     const sb = r.submitted && typeof r.submitted==="object" ? r.submitted : {};
     SUB = {leader:null, team:null};
-    ["leader","team"].forEach(p=>{ const x = sb[p]; if(x && x.data) SUB[p] = {at:x.at, sig:hash(canon(x.data))}; });
+    ["leader","team"].forEach(p=>{ const x = sb[p]; if(x && x.data) SUB[p] = {at:x.at, sig:subSig(p, x.data)}; });
     const has = r.data && r.data.v===4;
     lastSavedSig = has ? fullSig() : "";
     document.body.dataset.auth = "in";

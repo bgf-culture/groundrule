@@ -490,7 +490,8 @@ function emptyPart(p, d){
 function pstatus(r,p){
   const s = subPart(r,p), d = dataPart(r,p);
   if(!s) return emptyPart(p,d) ? ["작성 전","s-none"] : ["작성 중","s-draft"];
-  return canon(d)===canon(s) ? ["작성 완료","s-done"] : ["완료 후 수정 중","s-edit"];
+  const u = x => { const o = {}; Object.keys(x||{}).forEach(k=>{ if(k[0] !== "_") o[k] = x[k]; }); return o; };   // 자동 정리 칸(_rows 등) 제외
+  return canon(u(d))===canon(u(s)) ? ["작성 완료","s-done"] : ["완료 후 수정 중","s-edit"];
 }
 const teamName = r => { const d = docPart(r,"team"); return (d && d.info && str(d.info.name).trim()) || ""; };
 function balance(d){
