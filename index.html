@@ -1,13 +1,16 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="light">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="only light">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>함께 일하는 법</title>
 <script src="config.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/nanum-pen-script@5/index.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
+/* 다크 모드 기기에서도 항상 밝은 화면으로 보이게 (글자 안 보임 방지) */
+:root{color-scheme:only light}
 /* 레이아웃: 한 화면에 주제 하나. 가운데 열(최대 800px) + 위쪽 진행 막대 + 아래 고정 이동 막대. 마지막에 결과물 탭 */
 :root{
   --bg:#F7F5F9; --surface:#FFFFFF; --ink:#1F1A24; --ink2:#4A4452; --ink3:#6F6878; --line:#E4DFE9;
@@ -1140,6 +1143,7 @@ html.big body{zoom:1.15}
 .lvq .lvt{flex:1;min-width:220px}
 .lvq .lrow{display:flex;gap:6px;margin:8px 0}.lvq .lrow input{flex:1;min-width:0;font:inherit;font-size:13.5px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
 .livehd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 16px;padding:10px 14px;border-radius:10px;background:#EEF6DD;font-size:14.5px}
+.ltabs .seg2 button{white-space:nowrap}
 .livehd i{width:10px;height:10px;border-radius:50%;background:#5E9A12;animation:lvp 1.4s infinite}
 @keyframes lvp{0%,100%{opacity:1}50%{opacity:.25}}
 .lvro{pointer-events:none;user-select:none}.lvro .q{margin-top:6px}
@@ -1261,11 +1265,11 @@ const TEAM_STEPS = [
   {type:"decide", key:"commute", label:"출퇴근·외근", min:6, sum:"출퇴근, 지각·조퇴·병가, 외근·출장·교육", q:"출퇴근·외근",
    lead:"",
    talk:["지금 출퇴근이나 자리 비움을 알릴 때 가장 번거로운 점은 무엇인가요?"],
-   qs:[Object.assign(Q("c_in","사무실 출근","사무실로 출근하면 어떻게 알리나요?","one",["대면 인사","팀 메신저방에 한 줄","따로 안 함"]), {grp:"사무실 출퇴근 시", row:"출근"}),
-       Object.assign(Q("c_out","사무실 퇴근","사무실에서 퇴근할 때는 어떻게 알리나요?","one",["대면 인사","팀 메신저방에 한 줄","따로 안 함"]), {grp:"사무실 출퇴근 시", row:"퇴근"}),
-       Object.assign(Q("c_fin","현장 출근","현장으로 출근할 때는 어떻게 알리나요?","one",["출근지만 간단히","출근지와 오늘 할 일"]), {grp:"현장 출퇴근 시", row:"출근"}),
-       Object.assign(Q("c_fout","현장 퇴근","현장에서 퇴근할 때는 어떻게 알리나요?","one",["퇴근한다고만 알림","오늘 한 일 간단히"]), {grp:"현장 출퇴근 시", row:"퇴근"}),
-       Object.assign(Q("c_form","현장 보고 양식","현장 출근 보고 양식이 있다면 적어주세요","text",[],"예) [출근] 강남OO점 / 신상품 진열 점검, 점주 면담"), {grp:"현장 출퇴근 시", row:"보고 양식"}),
+   qs:[Object.assign(Q("c_in","사무실 출근 인사","사무실로 출근하면 어떻게 알리나요?","one",["대면 인사","팀 메신저방에 한 줄","따로 안 함"]), {grp:"사무실 출퇴근 시", row:"출근"}),
+       Object.assign(Q("c_out","사무실 퇴근 인사","사무실에서 퇴근할 때는 어떻게 알리나요?","one",["대면 인사","팀 메신저방에 한 줄","따로 안 함"]), {grp:"사무실 출퇴근 시", row:"퇴근"}),
+       Object.assign(Q("c_fin","현장 출근 보고","현장으로 출근할 때는 어떻게 알리나요?","one",["출근지만 간단히","출근지와 오늘 할 일"]), {grp:"현장 출퇴근 시", row:"출근"}),
+       Object.assign(Q("c_fout","현장 퇴근 보고","현장에서 퇴근할 때는 어떻게 알리나요?","one",["퇴근한다고만 알림","오늘 한 일 간단히"]), {grp:"현장 출퇴근 시", row:"퇴근"}),
+       Object.assign(Q("c_form","현장 출근 보고 양식","현장 출근 보고 양식이 있다면 적어주세요","text",[],"예) [출근] 강남OO점 / 신상품 진열 점검, 점주 면담"), {grp:"현장 출퇴근 시", row:"보고 양식"}),
        Object.assign(Q("c_late","지각·조퇴·병가","지각·조퇴·병가는 누구에게, 어떻게 알리나요?","one",["출근 시간 전 팀장에게 메신저","출근 시간 전 팀장에게 전화","팀 메신저방에 한 줄"]), {grp:"지각 · 조퇴 · 병가 시", row:"알리는 방법"}),
        Object.assign(Q("o_pre","외근·출장 일정","외근·출장 일정은 어떻게 공유할까요?","one",["팀 프로젝트방에 공유","팀 플로우방에 공유","팀장님께만 미리 보고"]), {grp:"외근 · 출장 · 교육 시", row:"외근·출장 일정"}),
        Object.assign(Q("o_result","다녀온 뒤 결과","외근·출장을 다녀온 뒤 결과는 어떻게 공유할까요?","one",["당일 메신저방 공유","프로젝트방 기록","다음 주간 회의 시간"]), {grp:"외근 · 출장 · 교육 시", row:"다녀온 뒤 결과"}),
@@ -1730,6 +1734,7 @@ function avoidPicked(){
 
 /* 출퇴근: 사무실 · 현장 묶음 (상자 하나에 출근 · 퇴근 두 줄) */
 const isNoField = () => !!(S.team.dec.c_nofield && S.team.dec.c_nofield.sel.length);
+const qLab = q => q.id==="c_fin" && isNoField() ? "현장 근무" : q.short;
 const skipQ = q => isNoField() && (q.id==="c_fout" || q.id==="c_form");
 function decideRows(st){
   let h = "", g = null;
@@ -2057,7 +2062,7 @@ function teamPoster(){
   const rn = T.rnr.filter(r=>r.task.trim()), tp = T.topics.filter(t=>t.title.trim());
   return `<div class="meta"><span>${esc(I.date||today())}</span><span>${I.people.trim()?"참석: "+esc(I.people):""}</span></div>
     <h1>${esc(team)} 운영 규칙</h1><p class="intro">목표설정 워크샵에서 함께 정했습니다.</p><div class="rule"></div>
-    <div class="rows">${rows.map(r=>`<div class="r"><div class="lab">${r.l}</div><div class="kvs">${r.cells.map(c=>kv(c.q.short, c.v)).join("")}</div></div>`).join("")}
+    <div class="rows">${rows.map(r=>`<div class="r"><div class="lab">${r.l}</div><div class="kvs">${r.cells.map(c=>kv(qLab(c.q), c.v)).join("")}</div></div>`).join("")}
     ${rn.length?`<div class="r"><div class="lab">R&R</div><div class="kvs">${kv("반복 업무", `${rn.length}개 · 대체자 지정 ${rn.filter(r=>r.sub.trim()).length}개`)}${kv("자세히", "R&R 표 참고")}</div></div>`:""}
     ${tp.length?`<div class="r"><div class="lab">그 밖에</div><div class="kvs">${tp.map(t=>kv(t.title, t.note.trim() || "회의 정리 참고")).join("")}</div></div>`:""}
     ${!rows.length && !rn.length ? `<div class="r"><div class="lab ph">출퇴근·외근</div><div class="cells"><div class="cell ph"><b>정한 내용 없음</b></div></div></div>`:""}
@@ -2105,7 +2110,7 @@ function leaderDoc(){
 const tsec = (title, body, cls="") => `<section class="ts ${cls}"><h3>${title}</h3><div class="tsb">${body}</div></section>`;
 function kvBlock(title, qs, memo){
   const rows = qs.filter(q=>!skipQ(q) && decText(q));
-  return tsec(title, `${rows.length ? `<dl class="kv">${rows.map(q=>`<dt>${q.short}</dt><dd>${esc(decText(q))}</dd>`).join("")}</dl>` : `<p class="muted">정한 내용 없음 · 다음에 정할 것 참고</p>`}
+  return tsec(title, `${rows.length ? `<dl class="kv">${rows.map(q=>`<dt>${qLab(q)}</dt><dd>${esc(decText(q))}</dd>`).join("")}</dl>` : `<p class="muted">정한 내용 없음 · 다음에 정할 것 참고</p>`}
     ${(memo||"").trim()?`<div class="memo-t">${esc(memo)}</div>`:""}`);
 }
 function teamDoc(){
@@ -2460,7 +2465,7 @@ async function loadMyToken(){
 }
 function checkItems(){
   const it = [];
-  ["commute","leave","meeting"].forEach(k=>{ const st = stepByKey(k); st.qs.forEach(q=>{ if(MORE.has(q.id)) return; const v = decText(q); if(v) it.push({g:st.label, s:q.short, v}); }); });
+  ["commute","leave","meeting"].forEach(k=>{ const st = stepByKey(k); st.qs.forEach(q=>{ if(MORE.has(q.id)) return; const v = decText(q); if(v) it.push({g:st.label, s:qLab(q), v}); }); });
   const more = leaveQs().filter(q=>MORE.has(q.id) && decText(q));
   if(more.length) it.push({g:"휴가", s:"그 밖의 휴가 규칙", v:more.map(q=>`${q.short}: ${decText(q)}`).join(" / ")});
   [["channel","소통 방식"],["culture","점심 · 회식 문화"]].forEach(([k,l])=>{ const qs = TEXTRA[k].qs.filter(q=>decText(q));
@@ -2513,7 +2518,7 @@ function checkSection(){
   return h + `</section>`;
 }
 let LIVE = null, LIVE_T = null, LVIEW = "now", LSTEP = null;
-const liveQs = (title, qs) => tsec(esc(title), `<dl class="kv">${qs.filter(q=>!skipQ(q)).map(q=>`<dt>${q.short}</dt><dd>${decText(q) ? esc(decText(q)) : '<span class="muted">논의 중</span>'}</dd>`).join("")}</dl>`);
+const liveQs = (title, qs) => tsec(esc(title), `<dl class="kv">${qs.filter(q=>!skipQ(q)).map(q=>`<dt>${qLab(q)}</dt><dd>${decText(q) ? esc(decText(q)) : '<span class="muted">논의 중</span>'}</dd>`).join("")}</dl>`);
 function liveStepHtml(st){
   const T = S.team, hasL = !!(LV.leader && LV.leader.data);
   if(!st || st.type==="intro") return `<p class="note">곧 시작합니다. 팀장님 화면이 넘어가면 여기도 함께 바뀝니다.</p>`;
@@ -2534,7 +2539,7 @@ function renderLive(m){
   const tname = S.team.info.name.trim() || LV.dept || "우리 팀", si = +LIVE.step, st = TEAM_STEPS[si] || TEAM_STEPS[0], hasL = !!(LV.leader && LV.leader.data);
   const sn = st.type!=="intro" ? stepName(st) : "";
   let h = `<div class="livehd"><i aria-hidden="true"></i><b>실시간</b><span>팀장님 화면을 그대로 따라갑니다 · 보기 전용${sn ? ` · 지금 : <b>${esc(sn)}</b>` : ""}</span></div>`;
-  h += `<div class="ltabs"><div class="seg2" role="group" aria-label="볼 내용"><button data-lv="now" aria-pressed="${LVIEW==="now"}">지금 화면</button><button data-lv="all" aria-pressed="${LVIEW==="all"}">지금까지 정한 것</button>${hasL ? `<button data-lv="leader" aria-pressed="${LVIEW==="leader"}">팀장 소개</button>` : ""}</div></div>`;
+  h += `<div class="ltabs"><div class="seg2" role="group" aria-label="볼 내용"><button data-lv="now" aria-pressed="${LVIEW==="now"}">지금 화면</button><button data-lv="all" aria-pressed="${LVIEW==="all"}">정한 것</button>${hasL ? `<button data-lv="leader" aria-pressed="${LVIEW==="leader"}">팀장 소개</button>` : ""}</div></div>`;
   if(LVIEW==="leader" && hasL){ m.innerHTML = h + leaderDoc(); return; }
   if(LVIEW==="all"){ m.innerHTML = h + (partEmpty("team") ? `<p class="note">아직 정한 내용이 없습니다.</p>` : teamDoc()); return; }
   // 지금 화면: 팀장님(서기) 화면과 같은 질문지를 보기 전용으로

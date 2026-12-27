@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="light">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="only light">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>함께 일하는 법 관리자</title>
@@ -9,6 +10,8 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
+/* 다크 모드 기기에서도 항상 밝은 화면으로 보이게 (글자 안 보임 방지) */
+:root{color-scheme:only light}
 :root{
   --ink:#1F1A24; --ink2:#575060; --ink3:#8C8594;
   --line:#E4DFE9; --bg:#F7F5F9; --paper:#FFFFFF;
@@ -299,7 +302,10 @@ body{font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFo
 
 .nm2 .nx{display:block;font-size:12.5px;color:var(--bad);font-weight:600;margin-top:2px}
 .bd.nxb{background:#F4F0F8;color:#4A2370}
-.rfil.nxf{margin-top:6px}.rfil.nxf>span{font-size:13.5px;color:var(--ink3);margin-right:6px;align-self:center}
+.rfil.nxf{margin-top:6px}.rfil.nxf .ibtn{border-radius:6px;padding:6px 12px;font-size:13.5px}.rfil.nxf .nxgo{margin-left:auto}
+.dvt td{vertical-align:middle}.dvt .dvb{display:inline-block;width:90px;height:8px;background:var(--line);border-radius:4px;overflow:hidden;vertical-align:middle;margin-right:8px}.dvt .dvb i{display:block;height:100%;background:var(--brand)}.dvt td span{font-size:13.5px;color:var(--ink2)}
+.dvt .lnk{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--brand);cursor:pointer;text-decoration:underline;text-underline-offset:3px}.dvt .lnk:disabled{color:var(--ink3);text-decoration:none;cursor:default}
+.t3box{border-color:var(--brand)}.rfil.nxf>span{font-size:13.5px;color:var(--ink3);margin-right:6px;align-self:center}
 </style>
 </head>
 <body>
@@ -623,8 +629,30 @@ function renderInsights(){
   const ALL = rows; if(INS_DIV) rows = ALL.filter(r=>divOf(r)===INS_DIV);
   try { renderInsights0(); } finally { rows = ALL; }
   const dv = DIVS(), el = $("#stats"); if(!dv.length || !el) return;
-  el.insertAdjacentHTML("afterbegin", `<div class="rbar"><select id="insdiv" aria-label="본부로 보기"><option value="">전체 본부</option>${dv.map(d=>`<option ${INS_DIV===d?"selected":""}>${esc(d)}</option>`).join("")}</select><span>${INS_DIV ? esc(INS_DIV) + "만 보는 중" : "본부를 고르면 그 본부 팀장님만 셉니다"}</span></div>`);
+  el.insertAdjacentHTML("afterbegin", (INS_DIV ? "" : divTable()) + `<div class="rbar"><select id="insdiv" aria-label="본부로 보기"><option value="">전체 본부</option>${dv.map(d=>`<option ${INS_DIV===d?"selected":""}>${esc(d)}</option>`).join("")}</select><span>${INS_DIV ? esc(INS_DIV) + "만 보는 중" : "본부를 고르면 그 본부 팀장님만 셉니다"}</span></div>`);
 }
+/* 본부별 한눈에 : 등록 · 사전 과제 완료 · 팀 규칙 완료 · 정할 것 남은 팀 · 셀프 점검 잘 지킴 */
+function divStats(){
+  const dv = DIVS(); if(!dv.length) return [];
+  const keys = [...dv, ""], out = [];
+  keys.forEach(d=>{
+    const mem = MEMBERS.filter(m=>m.role!=="admin" && str(m.division).trim()===d), rs = rows.filter(r=>divOf(r)===d);
+    if(!mem.length && !rs.length) return;
+    const reg = mem.length || rs.length, lDone = rs.filter(r=>pstatus(r,"leader")[0]==="작성 완료").length, tDone = rs.filter(r=>pstatus(r,"team")[0]==="작성 완료").length;
+    const nx = rs.filter(r=>nextOf(r)).length;
+    let g = 0, n = 0; rs.forEach(r=>{ const b = bestRow(r); if(b && b.last && b.last.good!=null){ g += b.last.good; n++; } });
+    out.push({d: d || "본부 미입력", reg, lDone, tDone, nx, good: n ? Math.round(g/n) : null, gn: n});
+  });
+  return out;
+}
+function divTable(){
+  const D = divStats(); if(D.length < 2) return "";
+  const bar = (a, b) => { const p = b ? Math.round(a/b*100) : 0; return `<div class="dvb"><i style="width:${p}%"></i></div><span>${a}/${b} · ${p}%</span>`; };
+  return `<section class="ibox dvt"><div class="ihead"><h2>본부별 한눈에</h2><span class="inote" style="margin:0">본부 이름을 누르면 그 본부만 봅니다</span></div><div style="overflow-x:auto"><table class="cmp"><thead><tr><th>본부</th><th>나는 이렇게 일해요 완료</th><th>우리는 이렇게 일해요 완료</th><th>정할 것 남은 팀</th><th>셀프 점검 잘 지킴</th></tr></thead><tbody>
+    ${D.map(x=>`<tr><td class="w"><button class="lnk" data-insdiv="${x.d==="본부 미입력" ? "" : esc(x.d)}" ${x.d==="본부 미입력"?"disabled":""}>${esc(x.d)}</button></td><td>${bar(x.lDone, x.reg)}</td><td>${bar(x.tDone, x.reg)}</td><td>${x.nx ? x.nx + "팀" : "-"}</td><td>${x.good!=null ? `${x.good}% <small>(${x.gn}팀 평균)</small>` : "-"}</td></tr>`).join("")}
+    </tbody></table></div></section>`;
+}
+document.addEventListener("click", e=>{ const b = e.target.closest("[data-insdiv]"); if(!b) return; INS_DIV = b.dataset.insdiv; renderInsights(); const el = $("#stats"); if(el) el.scrollIntoView({behavior:"smooth", block:"start"}); });
 document.addEventListener("change", e=>{ if(e.target.id==="insdiv"){ INS_DIV = e.target.value; renderInsights(); } });
 function renderInsights0(){
   const ls = rows.map(r=>subPart(r,"leader")).filter(Boolean), ts = rows.map(r=>subPart(r,"team")).filter(Boolean);
@@ -759,6 +787,7 @@ const RLABEL = [["over","점검일 지남"],["soon","30일 이내"],["done","점
 const TPL_DEF = {
   t1: "[함께 일하는 법] {팀} 팀 규칙 점검 안내\n\n{이름} 팀장님, 안녕하세요.\n목표설정 워크샵에서 팀이 함께 정한 규칙을 점검할 때가 되었습니다.\n\n팀원들에게 셀프 점검을 요청해 주세요.\n1. 아래 ‘우리 팀 전용 링크’를 팀 메신저방에 다시 올려 주세요. (로그인 필요 없습니다)\n2. 팀원 각자 링크 아래쪽 [셀프 점검하기]에서 규칙마다 잘 지키고 있는지 고릅니다. 이름은 남지 않습니다.\n3. 3명 이상 참여하면 결과가 보입니다. 결과를 보고 다음 팀 회의에서 바꿀 규칙을 이야기해 주세요.\n\n우리 팀 전용 링크: {팀링크}\n\n조직문화팀 드림",
   t2: "[함께 일하는 법] {팀} 팀 규칙 셀프 점검 재안내\n\n{이름} 팀장님, 안녕하세요.\n지난번 안내드린 우리 팀 규칙 셀프 점검의 응답이 아직 3명이 되지 않았습니다.\n아래 링크를 팀 메신저방에 다시 올려, 팀원 각자 [셀프 점검하기]에 참여하도록 안내해 주세요.\n\n우리 팀 전용 링크: {팀링크}\n\n조직문화팀 드림",
+  t3: "[함께 일하는 법] {팀} ‘다음에 정할 것’ 마무리 확인\n\n{이름} 팀장님, 안녕하세요.\n목표설정 워크샵에서 다음에 정하기로 한 항목이 아직 남아 있어 안내드립니다.\n\n■ 남은 항목 ({개수}개)\n{정할것}\n\n■ 다음 회의 {다음회의} · 챙길 사람 {챙길사람}\n\n팀 회의에서 정하셨다면 사이트에 반영해 주세요.\n사이트 → [우리는 이렇게 일해요] → [결과 보기 · 수정] → 비워 둔 단계의 ✎ 버튼 → 내용 채우기 → [작성 완료]\n아직 정하지 못했다면 다음 회의 날짜를 새로 적어 주세요.\n\n▶ 사이트: {링크}\n우리 팀 전용 링크: {팀링크}\n\n조직문화팀 드림",
   t0: "[함께 일하는 법] 사전 과제 ‘나는 이렇게 일해요’ 작성 안내\n\n{이름} 팀장님, 안녕하세요.\n목표설정 워크샵 전까지 팀장님의 일하는 방식을 정리해 주세요. 보기를 고르면 돼서 15분이면 충분합니다. (기한: 12/15(화)까지)\n\n▶ 바로가기: {링크}\n처음 접속하시면 ‘처음 접속 · 비밀번호 찾기’에서 회사 이메일과 휴대폰 번호 뒤 4자리로 비밀번호를 정하시면 됩니다.\n\n조직문화팀 드림"};
 let MAIL = {cfg:null, pending:[], recent:[], err:""}, mailSaveT = 0;
 const tplGet = k => { const v = MAIL.cfg && str(MAIL.cfg[k]).trim(); if(v) return MAIL.cfg[k]; try { return localStorage.getItem("gr_admin_" + k) || TPL_DEF[k]; } catch(e){ return TPL_DEF[k]; } };
@@ -777,6 +806,8 @@ function teamMsg(r){
   const link = teamLink(r);
   return `[함께 일하는 법] ${tn} 팀 규칙 점검 안내\n\n${lead ? lead + "님" : "팀장님"}, 안녕하세요.\n${ri.at ? ymd(new Date(ri.at)) + "에 " : ""}${tn}${bat(tn)>0 ? "이" : "가"} 함께 정한 규칙을 다시 보내드립니다.\n\n${lines.join("\n\n")}\n\n아래 링크를 팀 메신저방에 올려 팀원 각자 셀프 점검(익명)에 참여하도록 안내해 주세요. 3명 이상 참여하면 결과가 보이고, 잘 지켜지지 않는 규칙은 팀 회의에서 이야기해 보고 필요하면 수정해 주세요.\n\n${link ? `우리 팀 전용 링크 (로그인 없이 보기 · 셀프 점검)\n${link}` : `규칙 다시 보기 · 고치기\n${leaderUrl()}`}\n\n조직문화팀 드림`;
 }
+// 리마인드 표의 [개별 문안] · [메일 보내기]: ‘다음에 정할 것’으로 거르는 중이면 마무리 확인 문안
+function rowMsg(r){ if(NXF && nextOf(r)){ const T = subPart(r,"team") || {}; return fillTpl(tplGet("t3"), {name:r.name, team:(T.info && str(T.info.name).trim()) || r.dept, tlink:teamLink(r), ...nextVars(r)}); } return teamMsg(r); }
 function checkText(r){
   const C = cycles(r); if(!C || !C.k) return "아직 점검일 전입니다.";
   const withN = C.rounds.filter(x=>x.n), R = withN[withN.length-1];
@@ -796,10 +827,10 @@ function renderRemind(){
   const all = rows.map(r=>({r, i:remindInfo(r)}));
   const cnt = k => k==="all" ? all.length : all.filter(x=>x.i.key===k).length;
   const list = all.filter(x=>(RF==="all" || x.i.key===RF) && remMatch(x)).sort((a,b)=>a.i.sort - b.i.sort || ((a.i.due ? a.i.due.getTime() : 0) - (b.i.due ? b.i.due.getTime() : 0)));
-  const picked = list.filter(x=>!RX.has(x.r.owner)), emails = picked.map(x=>x.r.email).filter(Boolean), sendable = picked.filter(x=>x.r.email && x.i.T && x.r.view_token).length;
+  const picked = list.filter(x=>!RX.has(x.r.owner)), emails = picked.map(x=>x.r.email).filter(Boolean), sendable = picked.filter(x=>x.r.email && x.i.T && x.r.view_token).length, sendNext = picked.filter(x=>x.r.email && nextOf(x.r)).length;
   let h = `<p class="inote">점검은 <b>반복</b>됩니다. 점검일 = 처음 작성 완료일 + 팀이 고른 주기 × 회차 (3개월이면 1년에 4번). 회차마다 팀원 각자 ‘우리 팀 전용 링크’에서 익명으로 남기고, 3명 이상 응답하면 그 회차 점검 완료입니다. 안내 메일은 점검일 당일, 재안내는 1주 뒤 응답이 3명 미만일 때 갑니다.</p>
     <div class="rfil" role="group" aria-label="상태로 거르기">${RLABEL.map(([k,l])=>`<button data-rf="${k}" class="${RF===k?"on":""}">${l}<b>${cnt(k)}</b></button>`).join("")}</div>
-    <div class="rfil nxf" role="group" aria-label="다음에 정할 것으로 거르기"><span>다음에 정할 것</span>${[["","상관없이"],["left","남은 팀"],["over","회의 날짜 지난 팀"]].map(([k,l])=>`<button data-nxf="${k}" class="${NXF===k?"on":""}">${l}${k?`<b>${rows.filter(r=>{ const n = nextOf(r); return n && (k==="left" || n.over); }).length}</b>`:""}</button>`).join("")}</div>
+    <div class="rfil nxf" role="group" aria-label="다음에 정할 것으로 거르기"><span>다음에 정할 것</span>${[["","상관없이"],["left","남은 팀"],["over","회의 날짜 지난 팀"]].map(([k,l])=>`<button data-nxf="${k}" class="${NXF===k?"on":""}">${l}${k?`<b>${rows.filter(r=>{ const n = nextOf(r); return n && (k==="left" || n.over); }).length}</b>`:""}</button>`).join("")}${NXF ? `<button class="ibtn dark nxgo" data-tplsend="t3" ${sendNext?"":"disabled"}>마무리 확인 메일 보내기 (${sendNext}명)</button><button class="ibtn" data-t3see>문안 보기</button>` : ""}</div>
     <div class="rbar"><input type="search" class="rsearch" id="rq" value="${esc(RQ)}" placeholder="팀·팀장·본부로 찾기" aria-label="팀·팀장·본부로 찾기"><span><b>${picked.length}</b> / ${list.length}팀 선택</span>
       <select id="rsep" aria-label="이메일 구분 기호"><option value="; " ${RSEP==="; "?"selected":""}>세미콜론(;)으로 구분</option><option value=", " ${RSEP===", "?"selected":""}>쉼표(,)로 구분</option><option value="\n" ${RSEP==="\n"?"selected":""}>줄바꿈으로 구분</option></select>
       <button class="ibtn dark" data-remails ${emails.length?"":"disabled"}>선택한 팀장님 이메일 복사 (${emails.length})</button></div>`;
@@ -815,8 +846,8 @@ function renderRemind(){
           ${T ? `<button class="ibtn" data-rmsg="${r.owner}">개별 문안</button><button class="ibtn dark" data-rsend="${r.owner}">메일 보내기</button>` : ""}${r.view_token ? `<button class="ibtn" data-rnew="${r.owner}" title="이전 링크는 더 이상 열리지 않습니다">새 링크</button>` : ""}</div></td></tr>`; }).join("")}
     </tbody></table></div>` : `<div class="empty">이 상태인 팀이 없습니다.</div>`;
   h += `<h2 class="sh" style="margin-top:26px">공통 안내 문안<small>자동 발송과 ‘선택한 ○명에게 보내기’에 쓰입니다 · {이름} {팀} {팀링크}는 팀마다 바뀝니다 · 고친 내용은 자동 저장</small></h2>
-    <div class="tpls">${[["t1","점검일 안내"],["t2","셀프 점검 재안내"]].map(([k,l])=>`<section class="ibox" style="margin:0"><div class="ihead"><h2>${l}</h2><span><button class="ibtn" data-tplreset="${k}">기본 문안으로</button> <button class="ibtn" data-tplcopy="${k}">복사</button> <button class="ibtn dark" data-tplsend="${k}" ${sendable?"":"disabled"}>선택한 ${sendable}명에게 보내기</button></span></div>
-      <textarea id="tpl-${k}" data-tpl="${k}" aria-label="${l} 문안">${esc(tplGet(k))}</textarea></section>`).join("")}</div>
+    <div class="tpls">${[["t3","정할 것 마무리 확인"],["t1","점검일 안내"],["t2","셀프 점검 재안내"]].map(([k,l])=>`<section class="ibox ${k==="t3"?"t3box":""}" style="margin:0" ${k==="t3"?'id="t3box"':""}><div class="ihead"><h2>${l}</h2><span><button class="ibtn" data-tplreset="${k}">기본 문안으로</button> <button class="ibtn" data-tplcopy="${k}">복사</button> <button class="ibtn dark" data-tplsend="${k}" ${(k==="t3"?sendNext:sendable)?"":"disabled"}>선택한 ${k==="t3"?sendNext:sendable}명에게 보내기</button></span></div>
+      ${k==="t3"?`<p class="inote" style="margin:0 0 8px">‘다음에 정할 것’이 남은 팀에만 보냅니다 · 자동 발송 없음 · {정할것} {개수} {다음회의} {챙길사람}은 팀마다 바뀝니다</p>`:""}<textarea id="tpl-${k}" data-tpl="${k}" aria-label="${l} 문안">${esc(tplGet(k))}</textarea></section>`).join("")}</div>
     <p class="inote" style="margin-top:12px">첫 줄이 메일 제목이 됩니다. 메일은 조직문화팀 Gmail에서 한 사람씩 따로 보내져서 받는 사람끼리 주소가 보이지 않습니다. 메일 발송을 설치하기 전에는 [이메일 복사] → 사내 메일(숨은 참조) → 문안 붙여넣기로 보내면 됩니다.</p>`;
   $("#remind").innerHTML = mailBox() + preBox() + h;
 }
@@ -839,7 +870,7 @@ document.addEventListener("click", async e=>{
   const tc = c("[data-tplcopy]"); if(tc){ copy($("#tpl-" + tc.dataset.tplcopy).value); toast("문안을 복사했습니다"); return; }
   const tr = c("[data-tplreset]"); if(tr){ const k = tr.dataset.tplreset; tplSet(k, TPL_DEF[k]); $("#tpl-" + k).value = TPL_DEF[k]; toast("기본 문안으로 되돌렸습니다"); return; }
   const rl = c("[data-rlink]"); if(rl){ copy(teamLink(byId(rl.dataset.rlink))); toast("우리 팀 전용 링크를 복사했습니다"); return; }
-  const rm = c("[data-rmsg]"); if(rm){ const t = teamMsg(byId(rm.dataset.rmsg)); if(await dlg({title:"개별 문안", text:t, ok:"복사", cancel:"닫기"})){ copy(t); toast("문안을 복사했습니다"); } return; }
+  const rm = c("[data-rmsg]"); if(rm){ const t = rowMsg(byId(rm.dataset.rmsg)); if(await dlg({title:"개별 문안", text:t, ok:"복사", cancel:"닫기"})){ copy(t); toast("문안을 복사했습니다"); } return; }
   const rc = c("[data-rcheck]"); if(rc){ const r = byId(rc.dataset.rcheck), t = checkText(r); if(await dlg({title:"셀프 점검 결과", text:t, ok:"복사", cancel:"닫기"})){ copy(t); toast("복사했습니다"); } return; }
   const mk = c("[data-rmake]"), nw = c("[data-rnew]");
   if(mk || nw){ const r = byId((mk||nw).dataset.rmake || (mk||nw).dataset.rnew); if(!r) return;
@@ -1109,7 +1140,8 @@ document.addEventListener("click", async e=>{
 /* ===== 메일 보내기 (Gmail 자동 발송 · 관리자 승인) ===== */
 const MKIND = {pre:"사전 과제 안내", due:"점검일 안내", re:"셀프 점검 재안내", manual:"직접 보내기"};
 const MST = {pending:"승인 대기", approved:"보내는 중", sending:"보내는 중", sent:"보냄", failed:"실패", cancelled:"보내지 않음"};
-const fillTpl = (t, o) => str(t).replace(/\{팀링크\}/g, o.tlink || "").replace(/\{링크\}/g, leaderUrl()).replace(/\{이름\}/g, o.name || "팀장").replace(/\{팀\}/g, o.team || "우리 팀");
+const nextVars = r => { const n = r && nextOf(r); return !n ? {} : {nitems: n.items.map(x=>"  - " + x).join("\n"), ncount: String(n.n), ndate: nDate(n.raw) || "미정", nowner: n.owner || "미정"}; };
+const fillTpl = (t, o) => str(t).replace(/\{정할것\}/g, o.nitems || "").replace(/\{개수\}/g, o.ncount || "0").replace(/\{다음회의\}/g, o.ndate || "미정").replace(/\{챙길사람\}/g, o.nowner || "미정").replace(/\{팀링크\}/g, o.tlink || "").replace(/\{링크\}/g, leaderUrl()).replace(/\{이름\}/g, o.name || "팀장").replace(/\{팀\}/g, o.team || "우리 팀");
 const splitTpl = (t, o={}) => { const a = fillTpl(t, o).split("\n"); return {subject: a[0].trim(), text: a.slice(1).join("\n").replace(/^\s+/, "")}; };
 async function loadMail(){
   try { const r = await rpc("gr_admin_mail_get", {}) || {}; MAIL.cfg = r.cfg || {}; MAIL.pending = r.pending || []; MAIL.recent = r.recent || []; MAIL.err = "";
@@ -1219,12 +1251,15 @@ document.addEventListener("click", async e=>{
   if(c("[data-precopy]")){ copy(preTargets().map(m=>m.email).join(RSEP)); toast("이메일을 복사했습니다"); return; }
   if(c("[data-presend]")){ const tpl = $("#tpl-t0") ? $("#tpl-t0").value : tplGet("t0");
     await mailFlow(preTargets().map(m=>{ const p = splitTpl(tpl, {name:m.name, team:m.team}); return {kind:"pre", email:m.email, name:m.name, subject:p.subject, body:p.text}; }), "사전 과제 안내"); return; }
+  if(c("[data-t3see]")){ const b = $("#t3box"); if(b){ b.scrollIntoView({behavior:"smooth", block:"center"}); } return; }
+  const t3 = c('[data-tplsend="t3"]'); if(t3){ const tpl = $("#tpl-t3") ? $("#tpl-t3").value : tplGet("t3"), all = remPicked().filter(r=>r.email), list = all.filter(r=>nextOf(r)), skip = all.length - list.length;
+    await mailFlow(list.map(r=>{ const T = subPart(r,"team") || {}, p = splitTpl(tpl, {name:r.name, team:(T.info && str(T.info.name).trim()) || r.dept, tlink:teamLink(r), ...nextVars(r)}); return {kind:"manual", email:r.email, name:r.name, owner:r.owner, subject:p.subject, body:p.text}; }), "정할 것 마무리 확인", skip ? `※ 다음에 정할 것이 없는 ${skip}명은 빼고 보냅니다.` : ""); return; }
   const ts = c("[data-tplsend]"); if(ts){ const k = ts.dataset.tplsend, all = remPicked().filter(r=>r.email), list = all.filter(r=>subPart(r,"team") && r.view_token), skip = all.length - list.length;
     if(!list.length){ dlg({title:"보낼 팀이 없습니다", text:"선택한 팀 중 팀 규칙을 완료해 ‘우리 팀 전용 링크’가 있는 팀이 없습니다.\n팀 규칙 미완료 팀은 [사전 과제 안내] 또는 개별 연락으로 챙겨 주세요.", ok:"닫기", cancel:""}); return; }
     const tpl = $("#tpl-" + k).value;
     await mailFlow(list.map(r=>{ const T = subPart(r,"team") || {}, p = splitTpl(tpl, {name:r.name, team:(T.info && str(T.info.name).trim()) || r.dept, tlink:teamLink(r)}); return {kind:k==="t1"?"due":"re", email:r.email, name:r.name, owner:r.owner, subject:p.subject, body:p.text}; }), (k==="t1" ? "점검일 안내" : "셀프 점검 재안내"), skip ? `※ 팀 규칙 미완료·링크 없음 ${skip}명은 빼고 보냅니다.` : ""); return; }
   const rs = c("[data-rsend]"); if(rs){ const r = rows.find(x=>x.owner===rs.dataset.rsend); if(!r || !r.email) return;
-    const p = splitTpl(teamMsg(r)); await mailFlow([{kind:"manual", email:r.email, name:r.name, owner:r.owner, subject:p.subject, body:p.text}], `${r.name||r.email}님께 개별 문안`); return; }
+    const p = splitTpl(rowMsg(r)); await mailFlow([{kind:"manual", email:r.email, name:r.name, owner:r.owner, subject:p.subject, body:p.text}], `${r.name||r.email}님께 개별 문안`); return; }
 });
 
 /* ===== 연도별 보관 · 보는 연도 ===== */
@@ -1355,6 +1390,8 @@ function xlsxAll(){
     ["등록 인원", MEMBERS.length || "-"],["접속한 인원", rows.length],
     ["나는 이렇게 일해요 · 작성 완료", lDone],["나는 이렇게 일해요 · 작성 중", lIng],["나는 이렇게 일해요 · 작성 전 (접속 안 함 포함)", Math.max(0, (MEMBERS.length || rows.length) - lDone - lIng)],
     ["우리는 이렇게 일해요 · 작성 완료 팀", tDone],["우리는 이렇게 일해요 · 작성 중 팀", tIng]], "현황");
+  const DS = divStats(); if(DS.length) add([["본부","대상 팀장","나는 이렇게 일해요 완료","완료율(%)","우리는 이렇게 일해요 완료 팀","완료율(%)","다음에 정할 것 남은 팀","셀프 점검 잘 지킴 평균(%)","점검 결과 있는 팀"],
+    ...DS.map(x=>[x.d, x.reg, x.lDone, x.reg ? Math.round(x.lDone/x.reg*100) : "", x.tDone, x.reg ? Math.round(x.tDone/x.reg*100) : "", x.nx, x.good==null ? "" : x.good, x.gn])], "본부별");
   const long = csvLong();
   // 통계: 완료본 기준, 같은 답을 고른 수
   const H = long[0], ix = n => H.indexOf(n), m = new Map();
